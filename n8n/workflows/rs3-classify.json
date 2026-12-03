@@ -107,9 +107,15 @@
         "nodeCredentialType": "openRouterApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $(\"Load prompt\").first().json.r.payload.model || $(\"Load prompt\").first().json.r.model, temperature: 0, usage: { include: true }, reasoning: { effort: \"low\" }, provider: { sort: \"throughput\" }, messages: [ { role: \"system\", content: $(\"Load prompt\").first().json.r.prompt }, { role: \"user\", content: JSON.stringify({ records: $(\"Load prompt\").first().json.r.payload.items }) } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.payload.model || $json.r.model, temperature: 0, usage: { include: true }, reasoning: { effort: \"low\" }, provider: { sort: \"throughput\" }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify({ records: $json.r.payload.items }) } ] }) }}",
         "options": {
-          "timeout": 120000
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          }
         }
       },
       "credentials": {
@@ -141,8 +147,8 @@
           },
           "conditions": [
             {
-              "id": "e0499ea9-8a98-485c-ad51-227dad9fa2fd",
-              "leftValue": "={{ $(\"Load prompt\").first().json.r.payload.source === \"eval\" }}",
+              "id": "c9a55451-ae55-409c-a59f-f3d5329e98c1",
+              "leftValue": "={{ $(\"Load prompt\").item.json.r.payload.source === \"eval\" }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -169,7 +175,7 @@
         "operation": "executeQuery",
         "query": "select engine.eval_result($1::jsonb) as r",
         "options": {
-          "queryReplacement": "={{ [ JSON.stringify({ items: $(\"Load prompt\").first().json.r.payload.items, version: $(\"Load prompt\").first().json.r.version, response: $json }) ] }}"
+          "queryReplacement": "={{ [ JSON.stringify({ items: $(\"Load prompt\").item.json.r.payload.items, version: $(\"Load prompt\").item.json.r.version, response: $json }) ] }}"
         }
       },
       "credentials": {
@@ -207,7 +213,7 @@
         "operation": "executeQuery",
         "query": "select engine.classify_apply($1::jsonb) as r",
         "options": {
-          "queryReplacement": "={{ [ JSON.stringify({ user_id: $(\"Load prompt\").first().json.r.payload.user_id, upload_id: $(\"Load prompt\").first().json.r.payload.upload_id, items: $(\"Load prompt\").first().json.r.payload.items, version: $(\"Load prompt\").first().json.r.version, response: $json }) ] }}"
+          "queryReplacement": "={{ [ JSON.stringify({ user_id: $(\"Load prompt\").item.json.r.payload.user_id, upload_id: $(\"Load prompt\").item.json.r.payload.upload_id, items: $(\"Load prompt\").item.json.r.payload.items, version: $(\"Load prompt\").item.json.r.version, response: $json }) ] }}"
         }
       },
       "credentials": {

@@ -24,6 +24,8 @@ create or replace function engine.try_date(t text) returns date language plpgsql
 declare m text[];
 begin
   if t is null or btrim(t) = '' then return null; end if;
+  -- Excel date cells arrive as a day number counted from 1899-12-30 (here: years 1954 to 2119).
+  if btrim(t) ~ '^[2-7]\d{4}(\.\d+)?$' then return date '1899-12-30' + floor(btrim(t)::numeric)::int; end if;
   m := regexp_match(t, '^\s*(\d{4})-(\d{1,2})-(\d{1,2})');
   if m is not null then return make_date(m[1]::int, m[2]::int, m[3]::int); end if;
   m := regexp_match(t, '^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})');
@@ -439,15 +441,44 @@ begin
       coalesce(sum(refund_amount), 0), array_agg(id)
     from base b where b.customer_ref is not null group by b.customer_ref having count(*) >= 4
   ),
-  every as (select * from sku union all select * from rider union all select * from vendor union all select * from customer)
+  latest as (select max(incident_date) d from base),
+  spike as (
+    select 'sudden_change', 'category', b.category, b.category,
+      count(*) filter (where b.incident_date > l.d - 30)::int,
+      count(*) filter (where b.incident_date <= l.d - 30 and b.incident_date > l.d - 60)::int,
+      coalesce(sum(refund_amount) filter (where b.incident_date > l.d - 30), 0),
+      array_agg(b.id) filter (where b.incident_date > l.d - 30)
+    from base b cross join latest l where b.incident_date is not null and b.category <> 'unknown'
+    group by b.category
+    having count(*) filter (where b.incident_date > l.d - 30) >= 5
+      and count(*) filter (where b.incident_date <= l.d - 30 and b.incident_date > l.d - 60) >= 1
+      and count(*) filter (where b.incident_date > l.d - 30)
+        >= 2 * count(*) filter (where b.incident_date <= l.d - 30 and b.incident_date > l.d - 60)
+  ),
+  checked as (
+    select b.id, b.refund_amount,
+      not exists (select 1 from public.orders o where o.user_id = p_user and o.order_id = b.order_id
+        and (o.sku = '' or b.sku is null or o.sku = b.sku)) as differs
+    from base b where b.order_id is not null and exists (select 1 from public.orders where user_id = p_user)
+  ),
+  mismatch as (
+    select 'data_mismatch', 'data', 'orders file', '',
+      count(*) filter (where differs)::int, count(*)::int,
+      coalesce(sum(refund_amount) filter (where differs), 0), array_agg(id) filter (where differs)
+    from checked having count(*) filter (where differs) >= 4
+  ),
+  every as (select * from sku union all select * from rider union all select * from vendor union all select * from customer
+    union all select * from spike union all select * from mismatch)
   select p_user, rule, party_type, party_ref, category,
     case rule
       when 'sku_cluster' then party_ref || ': ' || n || ' of ' || total || ' returns are ' || public.category_label(category)
       when 'rider_delivery' then party_ref || ': ' || n || ' of ' || total || ' linked returns report damage or delay'
       when 'vendor_fulfilment' then party_ref || ': ' || n || ' of ' || total || ' returns report a wrong, missing or defective item'
+      when 'sudden_change' then 'Sudden rise: ' || public.category_label(category) || ' returns went from ' || total || ' to ' || n || ' in the latest 30 days of data'
+      when 'data_mismatch' then n || ' of ' || total || ' returns do not match your orders file (unknown order ID or different SKU)'
       else party_ref || ': ' || n || ' return claims. Worth reviewing; this is not proof of misuse'
     end,
-    case when rule = 'repeat_claims' then 'low' when n >= 8 or refunds >= 500 then 'high' when n >= 5 then 'medium' else 'low' end,
+    case when rule = 'repeat_claims' then 'low' when rule = 'data_mismatch' then 'medium' when n >= 8 or refunds >= 500 then 'high' when n >= 5 then 'medium' else 'low' end,
     case when rule = 'repeat_claims' then 'low' when n >= 8 then 'high' when n >= 5 then 'medium' else 'low' end,
     ids, jsonb_build_object('matching', n, 'total', total, 'refunds', refunds)
   from every

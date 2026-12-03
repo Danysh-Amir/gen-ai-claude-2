@@ -103,7 +103,8 @@ create or replace function public.set_setting(p_key text, p_value jsonb) returns
 language plpgsql security definer set search_path = public as $$
 begin
   if not is_owner() then raise exception 'Owner only'; end if;
-  if p_key not in ('model','usd_pkr','fixed_costs_usd','reference_price','failure_drill') then
+  if p_key not in ('model','usd_pkr','fixed_costs_usd','reference_price','failure_drill',
+    'manual_minutes_per_record','hourly_cost_usd') then
     raise exception 'Unknown setting';
   end if;
   update app_settings set value = p_value where key = p_key;
@@ -147,6 +148,8 @@ begin
     'usd_pkr', (select value from app_settings where key = 'usd_pkr'),
     'fixed_costs_usd', (select value from app_settings where key = 'fixed_costs_usd'),
     'reference_price', ref,
+    'manual_minutes_per_record', (select value from app_settings where key = 'manual_minutes_per_record'),
+    'hourly_cost_usd', (select value from app_settings where key = 'hourly_cost_usd'),
     'price_usd', (select price_usd from plan_limits where plan = 'growth'),
     'growth_limit', (select monthly_records from plan_limits where plan = 'growth'),
     'steps', coalesce((select jsonb_agg(x order by x.workflow) from (

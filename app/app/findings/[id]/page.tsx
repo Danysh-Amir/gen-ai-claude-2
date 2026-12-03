@@ -10,7 +10,14 @@ import { requireUser } from "@/lib/session";
 
 export const maxDuration = 60;
 
-const PARTY: Record<string, string> = { sku: "sku", vendor: "vendor_ref", rider: "rider_ref", customer: "customer_ref" };
+const PARTY: Record<string, string> = { sku: "sku", vendor: "vendor_ref", rider: "rider_ref", customer: "customer_ref", category: "category" };
+
+function measured(f: { rule: string; party_type: string; metrics: { matching: number; total: number } }) {
+  const { matching, total } = f.metrics;
+  if (f.rule === "sudden_change") return `${matching} records in the latest 30 days of data, against ${total} in the 30 days before.`;
+  if (f.rule === "data_mismatch") return `${matching} of ${total} returns with an order ID could not be matched to your orders file. Check that the file covers the same period.`;
+  return `${matching} matching records out of ${total} for this ${f.party_type}.`;
+}
 
 function List({ title, items }: { title: string; items?: string[] }) {
   if (!Array.isArray(items) || !items.length) return null;
@@ -31,7 +38,9 @@ export default async function Finding({ params, searchParams }: { params: Promis
     supabase.from("incidents").select("*").in("id", finding.evidence_ids.slice(0, 100)).order("incident_date", { ascending: false }),
     supabase.from("drafts").select("*").eq("finding_id", id).order("created_at", { ascending: false }).limit(1),
     supabase.from("jobs").select("*").eq("finding_id", id).order("started_at", { ascending: false }).limit(1),
-    supabase.from("incidents").select("incident_date").eq("user_id", profile.id).eq(PARTY[finding.party_type] ?? "sku", finding.party_ref).not("incident_date", "is", null).limit(2000),
+    PARTY[finding.party_type]
+      ? supabase.from("incidents").select("incident_date").eq("user_id", profile.id).eq(PARTY[finding.party_type], finding.party_ref).not("incident_date", "is", null).limit(2000)
+      : Promise.resolve({ data: [] as { incident_date: string }[] }),
   ]);
   const draft = drafts.data?.[0];
   const job = jobs.data?.[0];
@@ -53,7 +62,7 @@ export default async function Finding({ params, searchParams }: { params: Promis
       <Flash params={await searchParams} />
 
       <Panel title="What the records show">
-        <p className="text-sm">{finding.metrics.matching} matching records out of {finding.metrics.total} for this {finding.party_type}. Refund value on the matching records: {money(finding.metrics.refunds)}.</p>
+        <p className="text-sm">{measured(finding)} Refund value on the matching records: {money(finding.metrics.refunds)}.</p>
         {finding.explanation && <p className="mt-3 text-sm"><span className="mr-2"><Badge tone="info">AI explanation, not verified</Badge></span>{finding.explanation}</p>}
         {missing.length > 0 && <p className="mt-3 text-sm text-muted">Gaps in the evidence: {missing.map(([k, n]) => `${n} without ${names[k]}`).join(", ")}.</p>}
       </Panel>
@@ -89,7 +98,7 @@ export default async function Finding({ params, searchParams }: { params: Promis
       </Panel>
 
       {months.size > 1 && (
-        <Panel title={`All returns for ${finding.party_ref} by month`}>
+        <Panel title={`All returns for ${finding.party_type === "category" ? CATEGORIES[finding.party_ref] : finding.party_ref} by month`}>
           <Columns name="Returns" data={[...months].sort().slice(-12).map(([label, value]) => ({ label, value }))} />
           <p className="mt-2 text-xs text-muted">Compare the months before and after an action. A change on its own does not prove the action caused it.</p>
         </Panel>

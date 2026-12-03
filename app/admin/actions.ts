@@ -16,8 +16,11 @@ export async function saveEconomics(form: FormData) {
     ["usd_pkr", Number(form.get("usd_pkr"))],
     ["fixed_costs_usd", Number(form.get("fixed_costs_usd"))],
     ["reference_price", { input_per_m: Number(form.get("input_per_m")), output_per_m: Number(form.get("output_per_m")) }],
+    ["manual_minutes_per_record", Number(form.get("manual_minutes_per_record"))],
+    ["hourly_cost_usd", Number(form.get("hourly_cost_usd"))],
   ];
-  if ([form.get("usd_pkr"), form.get("fixed_costs_usd"), form.get("input_per_m"), form.get("output_per_m")].some((v) => !(Number(v) >= 0))) {
+  const fields = ["usd_pkr", "fixed_costs_usd", "input_per_m", "output_per_m", "manual_minutes_per_record", "hourly_cost_usd"];
+  if (fields.some((name) => !(Number(form.get(name)) >= 0))) {
     redirect("/admin/economics?error=" + encodeURIComponent("Enter numbers of zero or more."));
   }
   for (const [key, value] of values) {

@@ -39,7 +39,7 @@ const filter = (name, expression) => node(name, "n8n-nodes-base.filter", 2.2, co
 const when = (name, expression) => node(name, "n8n-nodes-base.if", 2.2, condition(expression));
 const shape = (name, expression) => node(name, "n8n-nodes-base.set", 3.4, { mode: "raw", jsonOutput: expression, options: {} });
 
-const model = (name, body, { tolerant = false } = {}) =>
+const model = (name, body, { tolerant = false, parallel = false } = {}) =>
   node(name, "n8n-nodes-base.httpRequest", 4.2, {
     method: "POST",
     url: "https://openrouter.ai/api/v1/chat/completions",
@@ -48,7 +48,8 @@ const model = (name, body, { tolerant = false } = {}) =>
     sendBody: true,
     specifyBody: "json",
     jsonBody: body,
-    options: { timeout: 120000 },
+    // Several batches are sent at once, five per second at most, to stay inside rate limits.
+    options: { timeout: 120000, ...(parallel ? { batching: { batch: { batchSize: 5, batchInterval: 1000 } } } : {}) },
   }, {
     credentials: { openRouterApi: { id: cred.openrouter, name: "RS OpenRouter" } },
     retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
@@ -79,14 +80,15 @@ function errorLogger() {
 }
 
 function classify() {
-  const ctx = '$("Load prompt").first().json.r';
+  // .item (not .first()) so each batch keeps its own prompt, records and owner.
+  const ctx = '$("Load prompt").item.json.r';
   return workflow("ReturnSignal RS 3 Classify", [
     node("From analysis", "n8n-nodes-base.executeWorkflowTrigger", 1.1, { inputSource: "passthrough" }),
     shape("Analysis batch", '={{ JSON.stringify({ ...$json, source: "analysis" }) }}'),
     webhook("Test set request", "returnsignal-eval", "responseNode"),
     shape("Test batch", '={{ JSON.stringify({ source: "eval", items: $json.body.items, version: $json.body.version || "", model: $json.body.model || "" }) }}'),
     sql("Load prompt", "select engine.context('classify', $1::jsonb->>'version') || jsonb_build_object('payload', $1::jsonb) as r", "JSON.stringify($json)"),
-    model("Classify with model", chat(ctx, `{ records: ${ctx}.payload.items }`, `${ctx}.payload.model || ${ctx}.model`)),
+    model("Classify with model", chat("$json.r", "{ records: $json.r.payload.items }", "$json.r.payload.model || $json.r.model"), { parallel: true }),
     when("Is a test run?", `={{ ${ctx}.payload.source === "eval" }}`),
     sql("Score test batch", "select engine.eval_result($1::jsonb) as r", `JSON.stringify({ items: ${ctx}.payload.items, version: ${ctx}.version, response: $json })`),
     node("Reply to test", "n8n-nodes-base.respondToWebhook", 1.1, { respondWith: "json", responseBody: "={{ JSON.stringify($json.r) }}", options: {} }),
@@ -131,14 +133,14 @@ function analyze(errorId, classifyId) {
     sql("Make batches", "select r from engine.classify_batches($1) as r", "$execution.id"),
     when("Anything to classify?", "={{ $json.r.has_batch }}"),
     shape("One batch", "={{ JSON.stringify($json.r) }}"),
-    node("Classify batch", "n8n-nodes-base.executeWorkflow", 1.2, { workflowId: { __rl: true, mode: "id", value: classifyId }, mode: "each", options: { waitForSubWorkflow: true } }),
+    node("Classify batches", "n8n-nodes-base.executeWorkflow", 1.2, { workflowId: { __rl: true, mode: "id", value: classifyId }, mode: "once", options: { waitForSubWorkflow: true } }),
     sql("Score and find patterns", "select engine.analyze_compute($1) as r", "$execution.id", { executeOnce: true }),
     model("Explain findings", chat("$json.r", "$json.r.input"), { tolerant: true }),
     sql("Finish analysis", "select engine.analyze_finish($1::jsonb) as r", `JSON.stringify({ execution_id: $execution.id, version: $("Score and find patterns").first().json.r.version, response: $json })`),
   ], [
     ["Mapping confirmed", "Start job"], ["Start job", "Caller owns upload"], ["Caller owns upload", "Import rows"],
     ["Import rows", "Make batches"], ["Make batches", "Anything to classify?"],
-    ["Anything to classify?", "One batch", 0], ["One batch", "Classify batch"], ["Classify batch", "Score and find patterns"],
+    ["Anything to classify?", "One batch", 0], ["One batch", "Classify batches"], ["Classify batches", "Score and find patterns"],
     ["Anything to classify?", "Score and find patterns", 1],
     ["Score and find patterns", "Explain findings"], ["Explain findings", "Finish analysis"],
   ], { errorWorkflow: errorId });

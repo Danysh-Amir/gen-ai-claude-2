@@ -178,12 +178,12 @@
       }
     },
     {
-      "id": "fecca112-4ed6-44fb-a69a-65d2b49e00bf",
+      "id": "1cce0e6e-e41b-4579-a093-42eb55e732a9",
       "position": [
         240,
         200
       ],
-      "name": "Classify batch",
+      "name": "Classify batches",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "parameters": {
@@ -192,7 +192,7 @@
           "mode": "id",
           "value": "Z0Vg43DmCeeMBbv0"
         },
-        "mode": "each",
+        "mode": "once",
         "options": {
           "waitForSubWorkflow": true
         }
@@ -356,14 +356,14 @@
       "main": [
         [
           {
-            "node": "Classify batch",
+            "node": "Classify batches",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Classify batch": {
+    "Classify batches": {
       "main": [
         [
           {

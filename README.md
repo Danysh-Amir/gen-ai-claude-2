@@ -32,6 +32,19 @@ Browser ──► Next.js on Vercel ──(webhook + secret)──► n8n ──
 
 Exports are in [`n8n/workflows`](n8n/workflows). Every webhook requires the `x-webhook-secret` header.
 
+## Rules that raise a finding
+
+| Rule | Raised when |
+|---|---|
+| Product cluster | One product keeps getting returns for the same cause |
+| Rider delivery | One rider has repeated damage or delivery problems |
+| Vendor fulfilment | One vendor has repeated wrong, missing or defective items |
+| Repeat claims | One customer has several claims (marked for review, not proof of misuse) |
+| Sudden change | A cause has at least 5 records in the latest 30 days of data and at least double the 30 days before |
+| Data mismatch | At least 4 returns do not match the uploaded orders file (order ID or SKU) |
+
+The exact thresholds are in [`0004_engine_functions.sql`](supabase/migrations/0004_engine_functions.sql).
+
 ## Set up
 
 Needs Node 20+, a Supabase project and an n8n instance.
@@ -61,9 +74,14 @@ update public.profiles set role = 'owner' where email = 'you@example.com';
 | `node scripts/db-test.mjs` | Whole database pipeline, plan limit, and two-account isolation, rolled back afterwards |
 | `node scripts/e2e.mjs engine` | Live n8n run with a temporary user: intake, failure drill, retry, analysis, investigation, digest |
 | `node scripts/eval.mjs v1 v2` | The 30-case test set through RS 3, written to `eval/results.xlsx` |
+| `node scripts/xlsx-test.mjs` | Live Excel upload of 40 rows in two parallel batches, with a temporary user |
 | `node scripts/n8n-runs.mjs` | Recent workflow runs with timings and errors |
 
 Prompts are rows in `public.prompts` and the model name is in `public.app_settings`, so either can be changed and re-tested without editing a workflow.
+
+## Status against the course brief
+
+See [`docs/status.md`](docs/status.md).
 
 ## Honest limits
 

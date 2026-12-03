@@ -7,6 +7,7 @@ import { requireOwner } from "@/lib/session";
 type Economics = {
   usd_pkr: number; fixed_costs_usd: number; price_usd: number; growth_limit: number;
   reference_price: { input_per_m: number; output_per_m: number };
+  manual_minutes_per_record: number; hourly_cost_usd: number;
   steps: { workflow: string; calls: number; avg_input: number; avg_output: number; avg_cost_usd: number; avg_reference_usd: number; errors: number }[];
   per_run: { runs: number; input: number | null; output: number | null; records: number | null; cost_usd: number | null; reference_usd: number | null };
   month: { active_customers: number; cost_usd: number; reference_usd: number; classified_records: number };
@@ -37,6 +38,13 @@ export default async function EconomicsPage({ searchParams }: { searchParams: Pr
     ["Paying customers to cover fixed costs", breakEven == null ? "–" : String(breakEven), `fixed costs entered: $${e.fixed_costs_usd} a month`],
   ];
 
+  const minutes = Number(e.manual_minutes_per_record);
+  const wage = Number(e.hourly_cost_usd);
+  const manual = (records: number) => {
+    const hours = (records * minutes) / 60;
+    return `${num(hours, 1)} hours · $${num(hours * wage, 2)} · Rs ${num(hours * wage * fx)}`;
+  };
+
   return (
     <>
       <PageHeader title="The numbers" description="Computed from every recorded model call." />
@@ -58,11 +66,19 @@ export default async function EconomicsPage({ searchParams }: { searchParams: Pr
           <label><span className="label">Fixed costs per month (USD)</span><input name="fixed_costs_usd" type="number" step="0.01" min="0" defaultValue={e.fixed_costs_usd} className="field" /></label>
           <label><span className="label">Reference input price per million tokens (USD)</span><input name="input_per_m" type="number" step="0.001" min="0" defaultValue={e.reference_price.input_per_m} className="field" /></label>
           <label><span className="label">Reference output price per million tokens (USD)</span><input name="output_per_m" type="number" step="0.001" min="0" defaultValue={e.reference_price.output_per_m} className="field" /></label>
+          <label><span className="label">Customer&apos;s manual minutes per return (from interviews)</span><input name="manual_minutes_per_record" type="number" step="0.1" min="0" defaultValue={e.manual_minutes_per_record} className="field" /></label>
+          <label><span className="label">Customer&apos;s staff cost per hour (USD)</span><input name="hourly_cost_usd" type="number" step="0.01" min="0" defaultValue={e.hourly_cost_usd} className="field" /></label>
           <div><SubmitButton pending="Saving…">Save assumptions</SubmitButton></div>
         </form>
       </Panel>
-      <Panel title="The customer's side">
-        <p className="text-sm text-muted">What sorting returns costs a shop today, in hours or money, has to come from your interviews. It is not computed here, and no figure is assumed.</p>
+      <Panel title="The customer's side: the same job by hand" action={<Badge tone="warn">estimate</Badge>} flush={minutes > 0 && wage > 0}>
+        {minutes > 0 && wage > 0 ? (
+          <Table head={["Monthly volume", "Cost by hand today", "ReturnSignal price"]}>
+            <tr><td className="td">100 returns (Starter)</td><td className="td">{manual(100)}</td><td className="td">$0</td></tr>
+            <tr><td className="td">500 returns</td><td className="td">{manual(500)}</td><td className="td">${e.price_usd}</td></tr>
+            <tr><td className="td">{num(e.growth_limit)} returns (full Growth)</td><td className="td">{manual(e.growth_limit)}</td><td className="td">${e.price_usd}</td></tr>
+          </Table>
+        ) : <p className="text-sm text-muted">Enter the minutes and hourly cost you learned from customer interviews below. Nothing is assumed until you do.</p>}
       </Panel>
     </>
   );

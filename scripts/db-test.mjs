@@ -58,6 +58,18 @@ try {
   await call("investigate_save", { execution_id: "x3", version: "v1", response: reply({ summary: "s", message: "hello", recipient: "Vendor" }) });
   console.log("digest candidates", (await db.query("select engine.digest_candidates($1)", [a])).rowCount);
 
+  // Orders file that agrees with every return except five whose SKU differs.
+  await db.query("savepoint mismatch_check");
+  await db.query(`insert into orders (user_id, upload_id, order_id, sku)
+    select distinct on (order_id) user_id, upload_id, order_id,
+      case when order_id in (select order_id from incidents where user_id=$1 and sku is not null order by order_id limit 5) then 'OTHER' else coalesce(sku, '') end
+    from incidents where user_id=$1 and order_id is not null on conflict do nothing`, [a]);
+  await db.query("select engine.compute($1)", [a]);
+  const mismatch = await one("select title from findings where user_id=$1 and rule='data_mismatch'", [a]);
+  assert.ok(mismatch, "a differing orders file must raise a data mismatch finding");
+  console.log("mismatch", mismatch.title);
+  await db.query("rollback to savepoint mismatch_check");
+
   // Plan limit: a second upload with new rows must be refused on Starter.
   const second = randomUUID();
   await db.query("insert into uploads (id, user_id, filename, file_path) values ($1,$2,'u.csv',$3)", [second, a, `${a}/u.csv`]);

@@ -33,7 +33,8 @@ async function withRetry(version, batch) {
       return await classify(version, batch);
     } catch (error) {
       console.log(`   ${version}: attempt ${attempt} failed (${error.cause?.code ?? error.message})`);
-      if (attempt === 3) throw error;
+      if (attempt === 5) throw error;
+      await new Promise((r) => setTimeout(r, attempt * 20000));
     }
   }
 }
