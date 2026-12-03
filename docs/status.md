@@ -48,6 +48,7 @@ The live site cannot call n8n until `WEBHOOK_SECRET` is set in Vercel. Until the
 ## Notes on the test results
 
 - Prompt v1 copies the example confidence of 0.0 from its own instructions, so every record goes to review. On `nvidia/nemotron-3.5-lightning:free`: v1 passed 0 of 30 (category correct 23), v2 passed 30 of 30. See `eval/results.xlsx`.
+- The live setting, `openrouter/free`: v2 passed 30 of 30, answered by `nvidia/nemotron-3-ultra-550b-a55b:free`. Two requests timed out before it finished. See `eval/results-v2-openrouter-free.xlsx`. v1's only run on this setting was 16 of 30.
 - The same author wrote the test set and prompt v2, so 30 of 30 is likely optimistic. Have a teammate add unseen cases.
 - Prompt v2 is the live prompt.
 
