@@ -8,7 +8,7 @@ Last checked 3 December 2026. Use this as the starting point for report section 
 - **Works only for us**: has run (database test, live n8n run or script) but not yet been used end to end on the live site.
 - **Not built**: does not exist.
 
-The live site cannot call n8n until `WEBHOOK_SECRET` is set in Vercel. Until then, upload, analysis, investigation and "run digest now" fail there with a clear message. After setting it, walk through each row on the live site and promote the ones that work.
+On 3 December the sample data was run on the live site: columns matched, all 81 records classified and findings explained. Investigation, approval, the digest, the admin page and uploading your own file have not yet been confirmed there. Walk through each remaining row and promote the ones that work.
 
 ## Part A
 
@@ -16,10 +16,10 @@ The live site cannot call n8n until `WEBHOOK_SECRET` is set in Vercel. Until the
 |---|---|---|---|
 | A1 Public website | Works for a stranger | Landing and pricing open on the live address; checked at phone width | |
 | A2 Accounts | Sign-up works for a stranger; separation works only for us | Sign-up confirmed on the live site; two-account isolation in `db-test.mjs` | Check two accounts on the live site |
-| A3 Customer journey | Works only for us | Upload to findings run through n8n with temporary users | Run it on the live site |
-| A4 AI job (structured data, routing with review, approved drafts) | Works only for us | Live runs: column matching, classification, investigation drafts | |
-| A5 n8n engine | Works only for us | Six workflows, webhook and schedule triggers, secret on every webhook | |
-| A6 Database | Works only for us | Supabase; customers, data and every successful model call stored | |
+| A3 Customer journey | Works for a stranger (sample data) | Sample run to findings on the live site | Repeat with a new account and your own file |
+| A4 AI job (structured data, routing with review, approved drafts) | Matching and classification work on the live site; review and drafts only for us | Live site sample run; investigation drafts through n8n | Review a record and approve a draft on the live site |
+| A5 n8n engine | Works for a stranger (website trigger) | Six workflows, webhook and schedule triggers, secret on every webhook | Confirm one scheduled run |
+| A6 Database | Works for a stranger | Supabase holds the account, the upload, 81 records and the model calls | |
 | A7 Plans with enforced limits | Works only for us | Limit enforced in the database test | Hit the Starter limit on the live site |
 | A8 Owner admin page | Works only for us | Built; no account has been made owner yet | Choose the owner account |
 | A9 Fails politely | Works only for us | Failure drill and retry run through n8n; the missing-secret error showed a clear message on the live site | Run the drill on the live site |
