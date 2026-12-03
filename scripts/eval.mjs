@@ -27,13 +27,24 @@ async function classify(version, batch) {
   return res.json();
 }
 
+async function withRetry(version, batch) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await classify(version, batch);
+    } catch (error) {
+      console.log(`   ${version}: attempt ${attempt} failed (${error.cause?.code ?? error.message})`);
+      if (attempt === 3) throw error;
+    }
+  }
+}
+
 const runs = [];
 for (const version of versions) {
   const answers = new Map();
   const used = new Set();
   let input = 0, output = 0;
   for (let i = 0; i < cases.length; i += 15) {
-    const reply = await classify(version, cases.slice(i, i + 15));
+    const reply = await withRetry(version, cases.slice(i, i + 15));
     used.add(reply.model);
     input += reply.usage?.prompt_tokens ?? 0;
     output += reply.usage?.completion_tokens ?? 0;
@@ -67,6 +78,6 @@ for (const r of runs) {
   sheet.columns.forEach((c) => (c.width = 18));
 }
 book.worksheets.forEach((s) => (s.getRow(1).font = { bold: true }));
-const name = model ? `results-${model.replace(/\W+/g, "_")}.xlsx` : "results.xlsx";
+const name = process.env.EVAL_OUT || "results.xlsx";
 await book.xlsx.writeFile(fileURLToPath(new URL(`../eval/${name}`, import.meta.url)));
 console.log("written eval/" + name);
