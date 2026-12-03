@@ -9,7 +9,7 @@ Live site: https://gen-ai-ruby-six.vercel.app
 ## How it is built
 
 ```
-Browser ──► Next.js on Vercel ──(webhook + secret)──► n8n ──► OpenRouter model
+Browser ──► Next.js on Vercel ──(webhook + secret)──► n8n ──► DeepSeek model
                 │                                      │
                 └──── signed-in queries (RLS) ──► Supabase ◄── Postgres node
                                         (Postgres, Auth, private file storage)
@@ -85,7 +85,7 @@ See [`docs/status.md`](docs/status.md).
 
 ## Honest limits
 
-- `openrouter/free` routes to whichever free model is available. Speed and quality vary from run to run, and free accounts have a daily request cap.
+- The model is `deepseek-flash`, paid from a prepaid balance. If it runs out, AI steps fail until it is topped up.
 - Scores reflect reports in the uploaded data, not proven fault.
 - Checkout is a test-mode plan switch; no payment is taken.
 - The sample files in `public/sample` are invented data.

@@ -226,20 +226,20 @@
       "typeVersion": 4.2,
       "parameters": {
         "method": "POST",
-        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "url": "https://api.deepseek.com/chat/completions",
         "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "openRouterApi",
+        "nodeCredentialType": "deepSeekApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, usage: { include: true }, reasoning: { effort: \"low\" }, provider: { sort: \"throughput\" }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, thinking: { type: \"disabled\" }, response_format: { type: \"json_object\" }, max_tokens: 8000, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
         "options": {
           "timeout": 120000
         }
       },
       "credentials": {
-        "openRouterApi": {
-          "id": "ze7cHOohC8nRLjEx",
-          "name": "RS OpenRouter"
+        "deepSeekApi": {
+          "id": "bjOEXMsjQgIkcewt",
+          "name": "RS DeepSeek"
         }
       },
       "retryOnFail": true,

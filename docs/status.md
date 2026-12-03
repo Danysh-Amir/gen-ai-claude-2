@@ -34,7 +34,7 @@ The live site cannot call n8n until `WEBHOOK_SECRET` is set in Vercel. Until the
 | B7 Approval queue | Works only for us | Approve, edit or reject; the product sends nothing |
 | B8 Files (CSV and Excel) | Works only for us | Excel tested with real date cells |
 | B9 Usage dashboard | Works only for us | Charts from the customer's own records |
-| B10 Onboarding under three minutes | Works only for us, timing not proven | 40 Excel rows: 13–26 s to read, 91 s to analyse, one run. Time it on the live site with the sample |
+| B10 Onboarding under three minutes | Works only for us | On DeepSeek the 81-row sample was analysed through n8n in 13 s, one run; column matching takes about 10 s. Time the whole sign-up on the live site |
 | B14 Guardrails | Works only for us | Instructions hidden in notes are flagged; test cases t26 and t27 |
 | B1 Real users | Not done | Needs five people outside the group |
 | B2 Teams and roles | Not built | |
@@ -43,17 +43,26 @@ The live site cannot call n8n until `WEBHOOK_SECRET` is set in Vercel. Until the
 | B5 Channel beyond the website | Not built | |
 | B11 Two languages | Not built | Roman Urdu notes are classified, but the interface and AI writing are English |
 | B12 Customer API | Not built | |
-| B13 Model comparison | Not built | |
+| B13 Model comparison | Works only for us (evidence, not a product screen) | Same 30 cases on a free Nemotron model and on DeepSeek Flash; see below. Add a short cost and quality comparison to the report |
 
 ## Notes on the test results
 
+The live model is `deepseek-flash` with thinking mode off.
+
+| Model | Prompt v1 | Prompt v2 | Price | File |
+|---|---|---|---|---|
+| `deepseek-flash` | 27 of 30 | 30 of 30 | Paid: $0.15 in, $0.60 out per million tokens off-peak, double at peak | `eval/results-deepseek.xlsx` |
+| `nvidia/nemotron-3.5-lightning:free` | 0 of 30 | 30 of 30 | Free | `eval/results.xlsx` |
+
+- v1 still fails t22 (contradiction), t23 (two causes) and t26 (plain injection) on DeepSeek.
+- One 81-row sample run on DeepSeek (matching, classification, explanations) cost about $0.0046 off-peak, calculated from measured tokens and list price.
 - Prompt v1 copies the example confidence of 0.0 from its own instructions, so every record goes to review. On `nvidia/nemotron-3.5-lightning:free`: v1 passed 0 of 30 (category correct 23), v2 passed 30 of 30. See `eval/results.xlsx`.
-- The live setting, `openrouter/free`: v2 passed 30 of 30, answered by `nvidia/nemotron-3-ultra-550b-a55b:free`. Two requests timed out before it finished. See `eval/results-v2-openrouter-free.xlsx`. v1's only run on this setting was 16 of 30.
+- The earlier setting, `openrouter/free`: v2 passed 30 of 30, answered by `nvidia/nemotron-3-ultra-550b-a55b:free`. Two requests timed out before it finished. See `eval/results-v2-openrouter-free.xlsx`. v1's only run on this setting was 16 of 30.
 - The same author wrote the test set and prompt v2, so 30 of 30 is likely optimistic. Have a teammate add unseen cases.
 - Prompt v2 is the live prompt.
 
 ## What we would not trust yet
 
-- Speed and quality on `openrouter/free`: it routes to a different free model from run to run, requests can time out, and there is a daily request cap.
+- The model account is prepaid. If the DeepSeek balance runs out, uploads and investigations fail until it is topped up.
 - Scores and findings reflect what the uploaded data reports, not proven fault.
 - The sudden-change and data-mismatch rules have been checked on sample data only.
