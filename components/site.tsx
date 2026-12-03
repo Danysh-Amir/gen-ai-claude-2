@@ -14,10 +14,10 @@ export function SiteHeader() {
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
         <Wordmark />
-        <nav className="flex items-center gap-1 text-sm sm:gap-3">
-          <Link href="/pricing" className="px-2 py-1.5 text-muted hover:text-ink">Pricing</Link>
-          <Link href="/login" className="px-2 py-1.5 text-muted hover:text-ink">Sign in</Link>
-          <Link href="/signup" className="btn">Create account</Link>
+        <nav className="flex items-center gap-1 text-sm whitespace-nowrap sm:gap-3">
+          <Link href="/pricing" className="px-1.5 py-1.5 text-muted hover:text-ink">Pricing</Link>
+          <Link href="/login" className="px-1.5 py-1.5 text-muted hover:text-ink">Sign in</Link>
+          <Link href="/signup" className="btn"><span className="sm:hidden">Sign up</span><span className="hidden sm:inline">Create account</span></Link>
         </nav>
       </div>
     </header>

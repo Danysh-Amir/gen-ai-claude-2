@@ -21,7 +21,7 @@ export default function Home() {
     <>
       <SiteHeader />
       <main className="mx-auto max-w-5xl px-4">
-        <section className="grid gap-8 py-12 sm:py-16">
+        <section className="grid grid-cols-1 gap-8 py-10 sm:py-16">
           <div className="max-w-2xl">
             <p className="text-sm font-medium text-accent">For small online shops that sell physical products</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Find out why orders come back, and what to check first.</h1>
@@ -34,7 +34,7 @@ export default function Home() {
               <Link href="/pricing" className="btn-quiet">See plans</Link>
             </div>
           </div>
-          <figure className="panel">
+          <figure className="panel min-w-0">
             <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 text-sm">
               <span className="font-semibold">Findings</span>
               <Badge tone="warn">Sample data, not a real shop</Badge>

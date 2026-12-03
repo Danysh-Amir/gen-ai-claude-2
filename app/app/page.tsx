@@ -45,7 +45,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         { label: "Return rate", value: rate == null ? "–" : `${num(rate, 1)}%`, note: rate == null ? "Upload an orders file to get this" : `${num(d.returned_orders)} of ${num(d.orders)} orders` },
         { label: "Waiting for review", value: num(d.totals.review), href: "/app/incidents?view=review", note: `${d.drafts_pending} drafts to approve` },
       ]} />
-      <div className="grid gap-x-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 lg:grid-cols-2">
         <Panel title="Returns by cause">
           <HorizontalBars name="Returns" data={d.categories.map((c) => ({ label: CATEGORIES[c.category] ?? c.category, value: c.count }))} />
         </Panel>

@@ -56,7 +56,7 @@ const model = (name, body, { tolerant = false } = {}) =>
   });
 
 const chat = (ctx, user, modelExpr = `${ctx}.model`) =>
-  `={{ JSON.stringify({ model: ${modelExpr}, temperature: 0, usage: { include: true }, messages: [ { role: "system", content: ${ctx}.prompt }, { role: "user", content: JSON.stringify(${user}) } ] }) }}`;
+  `={{ JSON.stringify({ model: ${modelExpr}, temperature: 0, usage: { include: true }, reasoning: { effort: "low" }, provider: { sort: "throughput" }, messages: [ { role: "system", content: ${ctx}.prompt }, { role: "user", content: JSON.stringify(${user}) } ] }) }}`;
 
 /** links: [from, to] or [from, to, outputIndex] */
 function workflow(name, nodes, links, settings = {}) {
