@@ -3,11 +3,28 @@
 // with "ReturnSignal" are ever touched. Use --export to write files only.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { loadEnv } from "./env.mjs";
+import pg from "pg";
+import { loadEnv, pgConfig } from "./env.mjs";
 
 const env = loadEnv();
 const config = JSON.parse(readFileSync(new URL("../n8n/config.json", import.meta.url), "utf8"));
 const cred = config.credentials;
+
+// DeepSeek is used once its n8n credential ID is in n8n/config.json; OpenRouter otherwise.
+const provider = cred.deepseek
+  ? {
+      url: "https://api.deepseek.com/chat/completions", type: "deepSeekApi", id: cred.deepseek, name: "RS DeepSeek",
+      // Thinking mode is on by default and billed as output, so it is switched off to keep cost low.
+      options: 'thinking: { type: "disabled" }, response_format: { type: "json_object" }, max_tokens: 8000',
+      model: env.DEEPSEEK_MODEL || "deepseek-flash",
+      // Peak list price per million tokens, so the numbers page does not understate cost.
+      price: { input_per_m: 0.3, output_per_m: 1.2 },
+    }
+  : {
+      url: "https://openrouter.ai/api/v1/chat/completions", type: "openRouterApi", id: cred.openrouter, name: "RS OpenRouter",
+      options: 'usage: { include: true }, reasoning: { effort: "low" }, provider: { sort: "throughput" }',
+      model: "openrouter/free",
+    };
 
 const uuid = (seed) => {
   const h = createHash("sha1").update(seed).digest("hex");
@@ -42,22 +59,22 @@ const shape = (name, expression) => node(name, "n8n-nodes-base.set", 3.4, { mode
 const model = (name, body, { tolerant = false, parallel = false } = {}) =>
   node(name, "n8n-nodes-base.httpRequest", 4.2, {
     method: "POST",
-    url: "https://openrouter.ai/api/v1/chat/completions",
+    url: provider.url,
     authentication: "predefinedCredentialType",
-    nodeCredentialType: "openRouterApi",
+    nodeCredentialType: provider.type,
     sendBody: true,
     specifyBody: "json",
     jsonBody: body,
     // Several batches are sent at once, five per second at most, to stay inside rate limits.
     options: { timeout: 120000, ...(parallel ? { batching: { batch: { batchSize: 5, batchInterval: 1000 } } } : {}) },
   }, {
-    credentials: { openRouterApi: { id: cred.openrouter, name: "RS OpenRouter" } },
+    credentials: { [provider.type]: { id: provider.id, name: provider.name } },
     retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
     ...(tolerant ? { onError: "continueRegularOutput" } : {}),
   });
 
 const chat = (ctx, user, modelExpr = `${ctx}.model`) =>
-  `={{ JSON.stringify({ model: ${modelExpr}, temperature: 0, usage: { include: true }, reasoning: { effort: "low" }, provider: { sort: "throughput" }, messages: [ { role: "system", content: ${ctx}.prompt }, { role: "user", content: JSON.stringify(${user}) } ] }) }}`;
+  `={{ JSON.stringify({ model: ${modelExpr}, temperature: 0, ${provider.options}, messages: [ { role: "system", content: ${ctx}.prompt }, { role: "user", content: JSON.stringify(${user}) } ] }) }}`;
 
 /** links: [from, to] or [from, to, outputIndex] */
 function workflow(name, nodes, links, settings = {}) {
@@ -223,3 +240,17 @@ await deploy("rs1-intake.json", intake(errorId));
 await deploy("rs2-analyze.json", analyze(errorId, classifyId));
 await deploy("rs4-investigate.json", investigate(errorId));
 await deploy("rs5-weekly-digest.json", digest(errorId));
+
+// The model name lives in the database, so it has to change together with the provider.
+if (!exportOnly) {
+  const db = new pg.Client(pgConfig(env.DIRECT_URL));
+  await db.connect();
+  const current = (await db.query("select value #>> '{}' as v from public.app_settings where key = 'model'")).rows[0].v;
+  const fits = current.startsWith("deepseek-") === (provider.type === "deepSeekApi");
+  if (!fits) {
+    await db.query("update public.app_settings set value = to_jsonb($1::text) where key = 'model'", [provider.model]);
+    if (provider.price) await db.query("update public.app_settings set value = $1::jsonb where key = 'reference_price'", [JSON.stringify(provider.price)]);
+    console.log("model setting changed to", provider.model);
+  }
+  await db.end();
+}

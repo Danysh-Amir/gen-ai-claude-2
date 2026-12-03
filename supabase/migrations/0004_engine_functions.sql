@@ -62,7 +62,16 @@ create or replace function engine.log_ai(p_user uuid, p_workflow text, p_upload 
   values (p_user, p_workflow, p_upload, p_finding, p_response->>'model', p_version, p_records,
     coalesce((p_response->'usage'->>'prompt_tokens')::int, 0),
     coalesce((p_response->'usage'->>'completion_tokens')::int, 0),
-    coalesce((p_response->'usage'->>'cost')::numeric, 0),
+    -- OpenRouter reports a cost. DeepSeek reports tokens only, so its Flash list price is applied:
+    -- off-peak per million 0.003 cached input, 0.15 input, 0.60 output; double on weekdays 01-04 and 06-10 UTC.
+    coalesce((p_response->'usage'->>'cost')::numeric,
+      case when p_response->>'model' like 'deepseek-%flash%' then
+        (coalesce((p_response->'usage'->>'prompt_cache_hit_tokens')::numeric, 0) * 0.003
+          + coalesce((p_response->'usage'->>'prompt_cache_miss_tokens')::numeric, (p_response->'usage'->>'prompt_tokens')::numeric, 0) * 0.15
+          + coalesce((p_response->'usage'->>'completion_tokens')::numeric, 0) * 0.60) / 1000000
+        * case when extract(isodow from now() at time zone 'utc') <= 5
+            and extract(hour from now() at time zone 'utc')::int in (1, 2, 3, 6, 7, 8, 9) then 2 else 1 end
+      end, 0),
     case when p_response->'choices' is null then 'error' else 'ok' end,
     case when p_response->'choices' is null then left(coalesce(p_response->>'error', 'No answer from model'), 500) end)
 $$;

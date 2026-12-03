@@ -29,7 +29,7 @@ export default async function EconomicsPage({ searchParams }: { searchParams: Pr
 
   const rows: [string, string, string][] = [
     ["Tokens per analysis run", e.per_run.runs ? `${num(e.per_run.input)} in · ${num(e.per_run.output)} out` : "–", `measured over ${e.per_run.runs} runs, about ${num(e.per_run.records)} records each`],
-    ["Cost per run, as billed", both(e.per_run.cost_usd), "measured; free models bill zero"],
+    ["Cost per run, as billed", both(e.per_run.cost_usd), "measured tokens at the provider's price; free models bill zero"],
     ["Cost per run, at reference price", both(e.per_run.reference_usd), "estimate: measured tokens × reference price"],
     ["Cost per active customer this month", both(perCustomer), `estimate, ${active} active accounts`],
     ["Cost of a Growth customer using the full limit", both(fullCustomer), "estimate, extrapolated from cost per record"],

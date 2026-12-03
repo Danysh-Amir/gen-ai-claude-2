@@ -3,6 +3,7 @@
   "credentials": {
     "postgres": "ImusaJLsNpgzymQP",
     "webhookAuth": "Nryl5IkwvsPez0Qm",
-    "openrouter": "ze7cHOohC8nRLjEx"
+    "openrouter": "ze7cHOohC8nRLjEx",
+    "deepseek": ""
   }
 }

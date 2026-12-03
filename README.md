@@ -53,7 +53,7 @@ Needs Node 20+, a Supabase project and an n8n instance.
 2. `npm install`
 3. `node scripts/migrate.mjs` applies the database.
 4. In n8n create three credentials (Postgres, Header Auth `x-webhook-secret`, OpenRouter) and put their IDs in `n8n/config.json`.
-5. `node scripts/n8n-deploy.mjs` creates and activates the workflows.
+5. `node scripts/n8n-deploy.mjs` creates and activates the workflows. To use DeepSeek instead of OpenRouter, add a DeepSeek credential in n8n, put its ID in `n8n/config.json` as `deepseek`, and run it again; the model setting switches with it.
 6. `npm run dev`
 
 On Vercel set only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `WEBHOOK_SECRET`.
