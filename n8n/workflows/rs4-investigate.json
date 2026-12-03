@@ -1,0 +1,224 @@
+{
+  "name": "ReturnSignal RS 4 Investigate",
+  "nodes": [
+    {
+      "id": "512c4c63-f414-46ac-af44-6f369213b259",
+      "position": [
+        0,
+        0
+      ],
+      "name": "Investigation requested",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "returnsignal-investigate",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "1e2aeeae-1617-40b8-ad2d-2579f53524f1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nryl5IkwvsPez0Qm",
+          "name": "RS Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "c360e53b-6f2c-43a5-a76c-95ee36de08de",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Start job",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r from engine.investigate_start($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, user_id: $json.body.user_id, finding_id: $json.body.finding_id }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "b324bad3-4b86-4c77-a449-104c976ae20d",
+      "position": [
+        480,
+        0
+      ],
+      "name": "Caller owns finding",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f68a7794-c899-44ba-a2ca-74b33cf7db89",
+              "leftValue": "={{ !!$json.r }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "76444eda-7a63-46a3-a548-0f27adb4729a",
+      "position": [
+        720,
+        0
+      ],
+      "name": "Gather evidence",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.investigate_context($1) as r",
+        "options": {
+          "queryReplacement": "={{ [ $execution.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "6b0ea97a-d310-4f2e-a10e-5241f96d0e8c",
+      "position": [
+        960,
+        0
+      ],
+      "name": "Write report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, usage: { include: true }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "ze7cHOohC8nRLjEx",
+          "name": "RS OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "c0cff238-65d4-4747-ac65-65ceecac8a2b",
+      "position": [
+        1200,
+        0
+      ],
+      "name": "Queue draft for approval",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.investigate_save($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, version: $(\"Gather evidence\").first().json.r.version, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Investigation requested": {
+      "main": [
+        [
+          {
+            "node": "Start job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start job": {
+      "main": [
+        [
+          {
+            "node": "Caller owns finding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caller owns finding": {
+      "main": [
+        [
+          {
+            "node": "Gather evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gather evidence": {
+      "main": [
+        [
+          {
+            "node": "Write report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write report": {
+      "main": [
+        [
+          {
+            "node": "Queue draft for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "gMXmhObRs8Ge0DHp"
+  }
+}

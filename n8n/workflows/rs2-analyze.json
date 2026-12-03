@@ -1,0 +1,404 @@
+{
+  "name": "ReturnSignal RS 2 Analyze",
+  "nodes": [
+    {
+      "id": "73beb597-7986-48f5-aa7c-731c21a3a0cd",
+      "position": [
+        0,
+        0
+      ],
+      "name": "Mapping confirmed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "returnsignal-analyze",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "8425dc03-cf01-499d-aa4d-85e7220dec9c",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nryl5IkwvsPez0Qm",
+          "name": "RS Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "3effed13-ee30-4986-ab99-87272b0d07ae",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Start job",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r from engine.analyze_start($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, user_id: $json.body.user_id, upload_id: $json.body.upload_id, mapping: $json.body.mapping }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "4a1dca02-c796-4d0f-a559-329c2fc5fbc6",
+      "position": [
+        480,
+        0
+      ],
+      "name": "Caller owns upload",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f68a7794-c899-44ba-a2ca-74b33cf7db89",
+              "leftValue": "={{ !!$json.r }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "756d09fe-94e8-4d72-aa64-6935ad262b78",
+      "position": [
+        720,
+        0
+      ],
+      "name": "Import rows",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.analyze_import($1) as r",
+        "options": {
+          "queryReplacement": "={{ [ $execution.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "bcb7eaca-8851-4be9-ab21-35f119dbd163",
+      "position": [
+        960,
+        0
+      ],
+      "name": "Make batches",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r from engine.classify_batches($1) as r",
+        "options": {
+          "queryReplacement": "={{ [ $execution.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "44417add-1ba6-428b-aac3-1a7b9cef836a",
+      "position": [
+        1200,
+        0
+      ],
+      "name": "Anything to classify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "25c3a613-8e34-45f0-aefc-c70269d10a6b",
+              "leftValue": "={{ $json.r.has_batch }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c485535-1f02-4453-a029-effca966923e",
+      "position": [
+        0,
+        200
+      ],
+      "name": "One batch",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify($json.r) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "fecca112-4ed6-44fb-a69a-65d2b49e00bf",
+      "position": [
+        240,
+        200
+      ],
+      "name": "Classify batch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Z0Vg43DmCeeMBbv0"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "0d8a9187-0348-4169-a0d0-9c3959ea3e32",
+      "position": [
+        480,
+        200
+      ],
+      "name": "Score and find patterns",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.analyze_compute($1) as r",
+        "options": {
+          "queryReplacement": "={{ [ $execution.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "c7139c34-3f97-47a9-a58f-82481caa783a",
+      "position": [
+        720,
+        200
+      ],
+      "name": "Explain findings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, usage: { include: true }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "ze7cHOohC8nRLjEx",
+          "name": "RS OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "3890e48b-2d57-439d-ad19-3bd9557aa2dc",
+      "position": [
+        960,
+        200
+      ],
+      "name": "Finish analysis",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.analyze_finish($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, version: $(\"Score and find patterns\").first().json.r.version, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mapping confirmed": {
+      "main": [
+        [
+          {
+            "node": "Start job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start job": {
+      "main": [
+        [
+          {
+            "node": "Caller owns upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caller owns upload": {
+      "main": [
+        [
+          {
+            "node": "Import rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Import rows": {
+      "main": [
+        [
+          {
+            "node": "Make batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make batches": {
+      "main": [
+        [
+          {
+            "node": "Anything to classify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to classify?": {
+      "main": [
+        [
+          {
+            "node": "One batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Score and find patterns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One batch": {
+      "main": [
+        [
+          {
+            "node": "Classify batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify batch": {
+      "main": [
+        [
+          {
+            "node": "Score and find patterns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score and find patterns": {
+      "main": [
+        [
+          {
+            "node": "Explain findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain findings": {
+      "main": [
+        [
+          {
+            "node": "Finish analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "gMXmhObRs8Ge0DHp"
+  }
+}

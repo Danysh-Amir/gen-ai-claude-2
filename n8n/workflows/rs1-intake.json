@@ -1,0 +1,397 @@
+{
+  "name": "ReturnSignal RS 1 Intake",
+  "nodes": [
+    {
+      "id": "b0023541-49fa-468f-a37e-fa3b112ea56d",
+      "position": [
+        0,
+        0
+      ],
+      "name": "Upload received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "returnsignal-intake",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "1556260b-d9d2-4265-a640-c887cafa9053",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nryl5IkwvsPez0Qm",
+          "name": "RS Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "93843b36-1844-45cb-a142-dc4daa435665",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Start job",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r from engine.intake_start($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, user_id: $json.body.user_id, upload_id: $json.body.upload_id }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "b3b7593e-bc34-42b1-a124-1c11143ac14b",
+      "position": [
+        480,
+        0
+      ],
+      "name": "Caller owns upload",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f68a7794-c899-44ba-a2ca-74b33cf7db89",
+              "leftValue": "={{ !!$json.r }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a0968fd-754b-41ee-afd9-c73eb9dca184",
+      "position": [
+        720,
+        0
+      ],
+      "name": "Download file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ $(\"Upload received\").first().json.body.signed_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "39a107e9-08d6-41c7-a6b2-9dba58fd40cb",
+      "position": [
+        960,
+        0
+      ],
+      "name": "Is Excel?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2bd90940-2c72-4baf-ae3e-90641b7a574e",
+              "leftValue": "={{ $(\"Upload received\").first().json.body.filename.toLowerCase().endsWith(\".xlsx\") }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a18fe953-0d35-453f-a370-c4169414cbc3",
+      "position": [
+        1200,
+        0
+      ],
+      "name": "Read Excel",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "parameters": {
+        "operation": "xlsx",
+        "options": {
+          "headerRow": true,
+          "includeEmptyCells": true,
+          "rawData": false,
+          "readAsString": true
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a8122094-4e3c-4cb1-a697-a7597d936d9a",
+      "position": [
+        0,
+        200
+      ],
+      "name": "Read CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "headerRow": true,
+          "includeEmptyCells": true
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "adfcb6d8-2068-40c8-aa9c-83c080af0604",
+      "position": [
+        240,
+        200
+      ],
+      "name": "Collect rows",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "rows",
+        "options": {}
+      }
+    },
+    {
+      "id": "d97788a9-fdde-4448-a198-a6a37c0bd8e2",
+      "position": [
+        480,
+        200
+      ],
+      "name": "Save rows",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.intake_save_rows($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, headers: [...new Set($json.rows.flatMap(r => Object.keys(r)))], rows: $json.rows.filter(r => Object.keys(r).length) }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "36a47e66-a22c-4396-ad74-0a83c0737f37",
+      "position": [
+        720,
+        200
+      ],
+      "name": "Map columns with model",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, usage: { include: true }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "ze7cHOohC8nRLjEx",
+          "name": "RS OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5a035828-6e65-4aea-a9aa-91cbf57bc320",
+      "position": [
+        960,
+        200
+      ],
+      "name": "Save mapping",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.intake_save_mapping($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ execution_id: $execution.id, version: $(\"Save rows\").first().json.r.version, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Upload received": {
+      "main": [
+        [
+          {
+            "node": "Start job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start job": {
+      "main": [
+        [
+          {
+            "node": "Caller owns upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caller owns upload": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Is Excel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Excel?": {
+      "main": [
+        [
+          {
+            "node": "Read Excel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Excel": {
+      "main": [
+        [
+          {
+            "node": "Collect rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV": {
+      "main": [
+        [
+          {
+            "node": "Collect rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect rows": {
+      "main": [
+        [
+          {
+            "node": "Save rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save rows": {
+      "main": [
+        [
+          {
+            "node": "Map columns with model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map columns with model": {
+      "main": [
+        [
+          {
+            "node": "Save mapping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "gMXmhObRs8Ge0DHp"
+  }
+}

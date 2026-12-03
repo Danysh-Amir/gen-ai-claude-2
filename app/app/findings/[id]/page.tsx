@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { investigate, updateFinding } from "@/app/app/actions";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { Columns } from "@/components/charts";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, Flash, Notice, PageHeader, Panel, Table } from "@/components/ui";
+import { CATEGORIES, dateTime, day, money } from "@/lib/format";
+import { requireUser } from "@/lib/session";
+
+export const maxDuration = 60;
+
+const PARTY: Record<string, string> = { sku: "sku", vendor: "vendor_ref", rider: "rider_ref", customer: "customer_ref" };
+
+function List({ title, items }: { title: string; items?: string[] }) {
+  if (!Array.isArray(items) || !items.length) return null;
+  return (
+    <div className="mt-4">
+      <h3 className="text-xs font-semibold text-muted">{title}</h3>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{items.map((item, i) => <li key={i}>{String(item)}</li>)}</ul>
+    </div>
+  );
+}
+
+export default async function Finding({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const { supabase, profile } = await requireUser();
+  const { id } = await params;
+  const { data: finding } = await supabase.from("findings").select("*").eq("id", id).eq("user_id", profile.id).maybeSingle();
+  if (!finding) notFound();
+  const [evidence, drafts, jobs, history] = await Promise.all([
+    supabase.from("incidents").select("*").in("id", finding.evidence_ids.slice(0, 100)).order("incident_date", { ascending: false }),
+    supabase.from("drafts").select("*").eq("finding_id", id).order("created_at", { ascending: false }).limit(1),
+    supabase.from("jobs").select("*").eq("finding_id", id).order("started_at", { ascending: false }).limit(1),
+    supabase.from("incidents").select("incident_date").eq("user_id", profile.id).eq(PARTY[finding.party_type] ?? "sku", finding.party_ref).not("incident_date", "is", null).limit(2000),
+  ]);
+  const draft = drafts.data?.[0];
+  const job = jobs.data?.[0];
+  const running = finding.status === "investigating" && job?.status === "running";
+  const months = new Map<string, number>();
+  for (const row of history.data ?? []) months.set(row.incident_date.slice(0, 7), (months.get(row.incident_date.slice(0, 7)) ?? 0) + 1);
+  const missing = (["order_id", "vendor_ref", "rider_ref", "refund_amount", "incident_date"] as const)
+    .map((key) => [key, (evidence.data ?? []).filter((r) => r[key] == null).length] as const).filter(([, n]) => n > 0);
+  const names: Record<string, string> = { order_id: "order ID", vendor_ref: "vendor", rider_ref: "rider", refund_amount: "refund amount", incident_date: "date" };
+
+  return (
+    <>
+      <p className="mb-2 text-sm"><Link href="/app/findings" className="link">Findings</Link></p>
+      <PageHeader title={finding.title}>
+        <Badge tone={finding.severity === "high" ? "danger" : finding.severity === "medium" ? "warn" : "neutral"}>{finding.severity} severity</Badge>
+        <Badge>{finding.confidence} confidence</Badge>
+        <Badge>{finding.status}</Badge>
+      </PageHeader>
+      <Flash params={await searchParams} />
+
+      <Panel title="What the records show">
+        <p className="text-sm">{finding.metrics.matching} matching records out of {finding.metrics.total} for this {finding.party_type}. Refund value on the matching records: {money(finding.metrics.refunds)}.</p>
+        {finding.explanation && <p className="mt-3 text-sm"><span className="mr-2"><Badge tone="info">AI explanation, not verified</Badge></span>{finding.explanation}</p>}
+        {missing.length > 0 && <p className="mt-3 text-sm text-muted">Gaps in the evidence: {missing.map(([k, n]) => `${n} without ${names[k]}`).join(", ")}.</p>}
+      </Panel>
+
+      <Panel title="Investigation report" action={!running && (
+        <form action={investigate}><input type="hidden" name="finding_id" value={finding.id} /><SubmitButton quiet={!!draft} pending="Starting…">{draft ? "Write a new report" : "Investigate"}</SubmitButton></form>
+      )}>
+        {running && <><AutoRefresh /><Notice>Reading the evidence and writing the report. This usually takes under two minutes.</Notice></>}
+        {job?.status === "failed" && !running && <Notice tone="danger">{job.error ?? "The last attempt failed."} Use the button above to try again.</Notice>}
+        {draft ? (
+          <>
+            <p className="text-xs text-muted">Written {dateTime(draft.created_at)} · AI confidence: {String(draft.report.confidence ?? "not stated")}</p>
+            <p className="mt-2 text-sm">{String(draft.report.summary ?? "")}</p>
+            <List title="Confirmed by the records" items={draft.report.confirmed_facts} />
+            <List title="Possible explanations (hypotheses)" items={draft.report.possible_explanations} />
+            <List title="Missing information" items={draft.report.missing_information} />
+            <List title="Recommended next steps" items={draft.report.recommended_actions} />
+            <p className="mt-4 border-t border-line pt-3 text-sm">The drafted message is <strong>{draft.status}</strong>. <Link href="/app/approvals" className="link">Open approvals</Link></p>
+          </>
+        ) : !running && <p className="text-sm text-muted">No report yet. Investigating produces a report and a draft message that waits for your approval.</p>}
+      </Panel>
+
+      <Panel title="Record what you did">
+        <form action={updateFinding} className="grid gap-3">
+          <input type="hidden" name="finding_id" value={finding.id} />
+          <label><span className="label">Action taken or note</span><textarea name="action_note" rows={2} maxLength={600} className="field" defaultValue={finding.action_note ?? ""} placeholder="Example: updated the size chart on 3 December" /></label>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton quiet name="status" value="open">Keep open</SubmitButton>
+            <SubmitButton name="status" value="resolved">Mark resolved</SubmitButton>
+            <SubmitButton quiet name="status" value="dismissed">Dismiss</SubmitButton>
+          </div>
+        </form>
+      </Panel>
+
+      {months.size > 1 && (
+        <Panel title={`All returns for ${finding.party_ref} by month`}>
+          <Columns name="Returns" data={[...months].sort().slice(-12).map(([label, value]) => ({ label, value }))} />
+          <p className="mt-2 text-xs text-muted">Compare the months before and after an action. A change on its own does not prove the action caused it.</p>
+        </Panel>
+      )}
+
+      <Panel title={`Evidence (${finding.evidence_ids.length} records)`} flush>
+        <Table head={["Order", "SKU", "What was said", "Cause", "Refund", "Date"]}>
+          {(evidence.data ?? []).map((r) => (
+            <tr key={r.id}>
+              <td className="td font-mono text-xs whitespace-nowrap">{r.order_id ?? "–"}</td>
+              <td className="td font-mono text-xs">{r.sku ?? "–"}</td>
+              <td className="td min-w-56">{r.reason_raw}{r.notes_raw && <span className="block text-muted">{r.notes_raw}</span>}</td>
+              <td className="td">{CATEGORIES[r.category] ?? "–"}{r.review_status === "pending" && r.needs_review && <span className="mt-1 block"><Badge tone="warn">unverified</Badge></span>}</td>
+              <td className="td whitespace-nowrap">{money(r.refund_amount)}</td>
+              <td className="td whitespace-nowrap">{day(r.incident_date)}</td>
+            </tr>
+          ))}
+        </Table>
+      </Panel>
+    </>
+  );
+}

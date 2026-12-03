@@ -1,0 +1,330 @@
+{
+  "name": "ReturnSignal RS 5 Weekly digest",
+  "nodes": [
+    {
+      "id": "6cc895b1-0e32-43bb-a646-29fa600089f4",
+      "position": [
+        0,
+        0
+      ],
+      "name": "Mondays 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7777a8b7-e562-4ade-ad96-b954e4e00b61",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Scheduled run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ user_id: \"\", trigger: \"schedule\" }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "2acadd04-16d7-4511-a60c-54bf30f2df8c",
+      "position": [
+        480,
+        0
+      ],
+      "name": "Run now request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "returnsignal-digest",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "ed5953ea-8026-4aeb-acbd-2de071223dfe",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nryl5IkwvsPez0Qm",
+          "name": "RS Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "d02c99fe-76fc-4a03-a72d-3e5cbe51df9a",
+      "position": [
+        720,
+        0
+      ],
+      "name": "Manual run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ user_id: $json.body.user_id || \"00000000-0000-0000-0000-000000000000\", trigger: \"requested\" }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "91f05c94-53b1-44ff-a2b1-16adf8a7ccaf",
+      "position": [
+        960,
+        0
+      ],
+      "name": "Customers to summarise",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select r || jsonb_build_object('trigger', $2::text) as r from engine.digest_candidates($1) as r",
+        "options": {
+          "queryReplacement": "={{ [ $json.user_id, $json.trigger ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "d6eb67f8-fdb6-46e1-ab99-13f41121b8b9",
+      "position": [
+        1200,
+        0
+      ],
+      "name": "Has data",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f68a7794-c899-44ba-a2ca-74b33cf7db89",
+              "leftValue": "={{ !!$json.r }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a5babb08-6e1b-4d58-a4a8-a7f2f9c332f2",
+      "position": [
+        0,
+        200
+      ],
+      "name": "Summarise week",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.r.model, temperature: 0, usage: { include: true }, messages: [ { role: \"system\", content: $json.r.prompt }, { role: \"user\", content: JSON.stringify($json.r.input) } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "ze7cHOohC8nRLjEx",
+          "name": "RS OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "fdf15b52-54e9-4995-a2c5-db2e8c98d88c",
+      "position": [
+        240,
+        200
+      ],
+      "name": "Save digest",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.digest_save($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ user_id: $(\"Customers to summarise\").item.json.r.user_id, input: $(\"Customers to summarise\").item.json.r.input, version: $(\"Customers to summarise\").item.json.r.version, trigger: $(\"Customers to summarise\").item.json.r.trigger, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "e11d9f80-90e4-4468-a41a-afcb70823283",
+      "position": [
+        480,
+        200
+      ],
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0bbcb4b2-e7d3-48f1-a796-223bfc182ebc",
+      "position": [
+        720,
+        200
+      ],
+      "name": "Stop stuck runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.sweep_stuck() as r",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mondays 09:00": {
+      "main": [
+        [
+          {
+            "node": "Scheduled run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scheduled run": {
+      "main": [
+        [
+          {
+            "node": "Customers to summarise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now request": {
+      "main": [
+        [
+          {
+            "node": "Manual run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Customers to summarise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customers to summarise": {
+      "main": [
+        [
+          {
+            "node": "Has data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has data": {
+      "main": [
+        [
+          {
+            "node": "Summarise week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise week": {
+      "main": [
+        [
+          {
+            "node": "Save digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Stop stuck runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "gMXmhObRs8Ge0DHp",
+    "timezone": "Asia/Karachi"
+  }
+}

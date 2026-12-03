@@ -1,0 +1,321 @@
+{
+  "name": "ReturnSignal RS 3 Classify",
+  "nodes": [
+    {
+      "id": "70eb4d0b-a0b8-438b-aa2b-b8703e5d2384",
+      "position": [
+        0,
+        0
+      ],
+      "name": "From analysis",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "1b4582a9-47c4-426a-a4f7-11f77226bed7",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Analysis batch",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ ...$json, source: \"analysis\" }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "4c1e5721-0bab-4447-af66-060aef2f7ac1",
+      "position": [
+        480,
+        0
+      ],
+      "name": "Test set request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "returnsignal-eval",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "e8890bb1-daba-426b-ab4a-6e0c72392cc9",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nryl5IkwvsPez0Qm",
+          "name": "RS Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "eb49667b-62d7-4743-afe2-5b1a68a889ba",
+      "position": [
+        720,
+        0
+      ],
+      "name": "Test batch",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ source: \"eval\", items: $json.body.items, version: $json.body.version || \"\", model: $json.body.model || \"\" }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "9af105a8-46ad-4dda-a05b-66a1a73a6ee9",
+      "position": [
+        960,
+        0
+      ],
+      "name": "Load prompt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.context('classify', $1::jsonb->>'version') || jsonb_build_object('payload', $1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "cbe291be-f31a-46b5-a599-71a0c96ebfd6",
+      "position": [
+        1200,
+        0
+      ],
+      "name": "Classify with model",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $(\"Load prompt\").first().json.r.payload.model || $(\"Load prompt\").first().json.r.model, temperature: 0, usage: { include: true }, messages: [ { role: \"system\", content: $(\"Load prompt\").first().json.r.prompt }, { role: \"user\", content: JSON.stringify({ records: $(\"Load prompt\").first().json.r.payload.items }) } ] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "ze7cHOohC8nRLjEx",
+          "name": "RS OpenRouter"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "a04391e5-24de-4f9a-ae96-ed2c299928e4",
+      "position": [
+        0,
+        200
+      ],
+      "name": "Is a test run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0499ea9-8a98-485c-ad51-227dad9fa2fd",
+              "leftValue": "={{ $(\"Load prompt\").first().json.r.payload.source === \"eval\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "24e3ff70-8300-45d8-a01a-54196b6dc6dc",
+      "position": [
+        240,
+        200
+      ],
+      "name": "Score test batch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.eval_result($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ items: $(\"Load prompt\").first().json.r.payload.items, version: $(\"Load prompt\").first().json.r.version, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    },
+    {
+      "id": "ea636203-1660-4ad9-a345-b815d3732ab9",
+      "position": [
+        480,
+        200
+      ],
+      "name": "Reply to test",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.r) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d5659932-bf0b-4cde-a4e0-a13416773c0d",
+      "position": [
+        720,
+        200
+      ],
+      "name": "Save categories",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.classify_apply($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ user_id: $(\"Load prompt\").first().json.r.payload.user_id, upload_id: $(\"Load prompt\").first().json.r.payload.upload_id, items: $(\"Load prompt\").first().json.r.payload.items, version: $(\"Load prompt\").first().json.r.version, response: $json }) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From analysis": {
+      "main": [
+        [
+          {
+            "node": "Analysis batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis batch": {
+      "main": [
+        [
+          {
+            "node": "Load prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test set request": {
+      "main": [
+        [
+          {
+            "node": "Test batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test batch": {
+      "main": [
+        [
+          {
+            "node": "Load prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load prompt": {
+      "main": [
+        [
+          {
+            "node": "Classify with model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify with model": {
+      "main": [
+        [
+          {
+            "node": "Is a test run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is a test run?": {
+      "main": [
+        [
+          {
+            "node": "Score test batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score test batch": {
+      "main": [
+        [
+          {
+            "node": "Reply to test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "ReturnSignal RS 6 Error logger",
+  "nodes": [
+    {
+      "id": "627c6a01-68eb-49d6-a088-ba07ecb77368",
+      "position": [
+        0,
+        0
+      ],
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "parameters": {}
+    },
+    {
+      "id": "f4f0429b-2977-4d44-ad4a-83dc3a663537",
+      "position": [
+        240,
+        0
+      ],
+      "name": "Record failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select engine.record_error($1::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ImusaJLsNpgzymQP",
+          "name": "RS Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Record failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

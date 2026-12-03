@@ -1,9 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  experimental: {
+    serverActions: { bodySizeLimit: "4.4mb" },
+  },
+  // The sample datasets are read from disk by a server action.
+  outputFileTracingIncludes: {
+    "/app/**": ["./public/sample/*.csv"],
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -1,0 +1,8 @@
+{
+  "baseUrl": "https://n8n.devplusops.com",
+  "credentials": {
+    "postgres": "ImusaJLsNpgzymQP",
+    "webhookAuth": "Nryl5IkwvsPez0Qm",
+    "openrouter": "ze7cHOohC8nRLjEx"
+  }
+}

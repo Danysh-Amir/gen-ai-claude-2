@@ -1,69 +1,83 @@
-import Image from "next/image";
+import Link from "next/link";
+import { PricingTable } from "@/components/pricing-table";
+import { SiteFooter, SiteHeader } from "@/components/site";
+import { Badge, Table } from "@/components/ui";
+
+const SAMPLE = [
+  ["TEE-BLK-M", "14 of 19 returns are size or fit mismatch", "High", "Check the size chart on the listing"],
+  ["MUG-CER-01", "11 of 14 returns are damaged in delivery", "High", "Ask the courier and packer for evidence"],
+  ["C-1042", "5 return claims. Worth reviewing; not proof of misuse", "Low", "Compare against order records"],
+];
+
+const STEPS = [
+  ["Upload an export", "A CSV or Excel file of returns, with whatever columns your store or courier gives you."],
+  ["Confirm the columns", "The columns are matched for you. You check the matches and see what is missing before anything runs."],
+  ["Review what it is unsure about", "Each return is sorted by cause. Vague or conflicting ones wait for a person."],
+  ["Act with evidence", "Open a pattern, read the records behind it, and approve or edit the drafted follow-up."],
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-5xl px-4">
+        <section className="grid gap-8 py-12 sm:py-16">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-accent">For small online shops that sell physical products</p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Find out why orders come back, and what to check first.</h1>
+            <p className="mt-4 text-base text-muted">
+              ReturnSignal reads your returns export, sorts every record by cause, shows which products, vendors and couriers keep recurring,
+              and drafts the follow-up for you to approve. Free for 100 records a month, $29 a month for 2,000.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/signup" className="btn">Create a free account</Link>
+              <Link href="/pricing" className="btn-quiet">See plans</Link>
+            </div>
+          </div>
+          <figure className="panel">
+            <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 text-sm">
+              <span className="font-semibold">Findings</span>
+              <Badge tone="warn">Sample data, not a real shop</Badge>
+            </figcaption>
+            <Table head={["Item", "Pattern", "Severity", "Suggested check"]}>
+              {SAMPLE.map(([item, pattern, severity, check]) => (
+                <tr key={item}>
+                  <td className="td font-mono text-xs whitespace-nowrap">{item}</td>
+                  <td className="td min-w-56">{pattern}</td>
+                  <td className="td"><Badge tone={severity === "High" ? "danger" : "neutral"}>{severity}</Badge></td>
+                  <td className="td min-w-48 text-muted">{check}</td>
+                </tr>
+              ))}
+            </Table>
+          </figure>
+        </section>
+
+        <section className="border-t border-line py-12">
+          <h2 className="text-xl font-semibold tracking-tight">From a spreadsheet to a decision</h2>
+          <ol className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+            {STEPS.map(([title, body], i) => (
+              <li key={title} className="border-t border-ink/80 pt-3">
+                <h3 className="text-sm font-semibold"><span className="mr-2 font-mono text-muted">{i + 1}</span>{title}</h3>
+                <p className="mt-1 text-sm text-muted">{body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="border-t border-line py-12">
+          <h2 className="text-xl font-semibold tracking-tight">What it will not do</h2>
+          <p className="mt-3 max-w-2xl text-sm text-muted">
+            It does not decide who is at fault from a return reason, lower a score on an unverified complaint, refuse a refund, or send anything
+            without your approval. Scores show their sample size, and when there is not enough data it says so instead of guessing.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+        </section>
+
+        <section className="border-t border-line py-12">
+          <h2 className="mb-6 text-xl font-semibold tracking-tight">Plans</h2>
+          <PricingTable />
+        </section>
       </main>
-    </div>
+      <SiteFooter />
+    </>
   );
 }
